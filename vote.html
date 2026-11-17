@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>投票小程序</title>
+    <!-- QRCode.js 用于生成二维码 -->
+    <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+    <!-- Chart.js 用于饼状图 -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1000px;
+            margin: 0 auto;
+        }
+
+        .header {
+            text-align: center;
+            color: white;
+            margin-bottom: 30px;
+        }
+
+        .header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+            text-shadow: 0 2px 10px rgba(0,0,0,0.2);
+        }
+
+        .header p {
+            font-size: 1.1em;
+            opacity: 0.9;
+        }
+
+        .tabs {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        .tab-btn {
+            padding: 12px 30px;
+            border: none;
+            border-radius: 25px;
+            background: rgba(255,255,255,0.2);
+            color: white;
+            font-size: 1em;
+            cursor: pointer;
+            transition: all 0.3s;
+            backdrop-filter: blur(10px);
+        }
+
+        .tab-btn.active {
+            background: white;
+            color: #667eea;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+        }
+
+        .tab-btn:hover {
+            transform: translateY(-2px);
+        }
+
+        .card {
+            background: white;
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+            display: none;
+            animation: fadeIn 0.5s;
+        }
+
+        .card.active {
+            display: block;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* 投票区域 */
+        .vote-options {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            margin-top: 20px;
+        }
+
+        .vote-option {
+            display: flex;
+            align-items: center;
+            padding: 20px;
+            border: 2px solid #e0e0e0;
+            border-radius: 15px;
+            cursor: pointer;
+            transition: all 0.3s;
+            background: #f9f9f9;
+        }
+
+        .vote-option:hover {
+            border-color: #667eea;
+            background: #f0f0ff;
+            transform: translateX(5px);
+        }
+
+        .vote-option.selected {
+            border-color: #667eea;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+        }
+
+        .vote-option input[type="radio"] {
+            width: 20px;
+            height: 20px;
+            margin-right: 15px;
+            cursor: pointer;
+        }
+
+        .vote-option label {
+            font-size: 1.2em;
+            cursor: pointer;
+            flex: 1;
+        }
+
+        .vote-option .option-num {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: #667eea;
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            margin-right: 15px;
+            font-size: 1.2em;
+        }
+
+        .vote-option.selected .option-num {
+            background: white;
+            color: #667eea;
+        }
+
+        .submit-btn {
+            width: 100%;
+            padding: 15px;
+            margin-top: 20px;
+            border: none;
+            border-radius: 15px;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+            font-size: 1.2em;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .submit-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 20px rgba(102, 126, 234, 0.4);
+        }
+
+        .submit-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        /* 二维码区域 */
+        .qrcode-section {
+            text-align: center;
+        }
+
+        .qrcode-section h2 {
+            color: #333;
+            margin-bottom: 10px;
+        }
+
+        .qrcode-section p {
+            color: #666;
+            margin-bottom: 20px;
+        }
+
+        #qrcode {
+            display: inline-block;
+            padding: 20px;
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.1);
+            margin: 20px 0;
+        }
+
+        .vote-url {
+            margin-top: 15px;
+            padding: 10px;
+            background: #f0f0f0;
+            border-radius: 10px;
+            word-break: break-all;
+            font-size: 0.9em;
+            color: #555;
+        }
+
+        /* 结果图表区域 */
+        .chart-container {
+            position: relative;
+            max-width: 400px;
+            margin: 0 auto;
+        }
+
+        .results-list {
+            margin-top: 30px;
+        }
+
+        .result-item {
+            display: flex;
+            align-items: center;
+            margin-bottom: 15px;
+            padding: 15px;
+            background: #f9f9f9;
+            border-radius: 10px;
+        }
+
+        .result-item .result-label {
+            flex: 1;
+            font-size: 1.1em;
+            color: #333;
+        }
+
+        .result-item .result-bar-wrap {
+            flex: 2;
+            margin: 0 15px;
+            height: 25px;
+            background: #e0e0e0;
+            border-radius: 15px;
+            overflow: hidden;
+        }
+
+        .result-item .result-bar {
+            height: 100%;
+            border-radius: 15px;
+            transition: width 0.8s ease;
+            background: linear-gradient(90deg, #667eea, #764ba2);
+        }
+
+        .result-item .result-count {
+            width: 80px;
+            text-align: right;
+            font-weight: bold;
+            color: #667eea;
+        }
+
+        .total-votes {
+            text-align: center;
+            margin-top: 20px;
+            font-size: 1.2em;
+            color: #333;
+        }
+
+        .total-votes span {
+            font-size: 2em;
+            font-weight: bold;
+            color: #667eea;
+        }
+
+        /* 成功提示 */
+        .success-message {
+            display: none;
+            text-align: center;
+            padding: 30px;
+            color: #4caf50;
+        }
+
+        .success-message.show {
+            display: block;
+            animation: fadeIn 0.5s;
+        }
+
+        .success-message .icon {
+            font-size: 4em;
+            margin-bottom: 15px;
+        }
+
+        .success-message h2 {
+            color: #4caf50;
+            margin-bottom: 10px;
+        }
+
+        /* 响应式 */
+        @media (max-width: 600px) {
+            .header h1 {
+                font-size: 1.8em;
+            }
+
+            .card {
+                padding: 20px;
+            }
+
+            .vote-option {
+                padding: 15px;
+            }
+        }
+
+        /* Toast 提示 */
+        .toast {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            padding: 15px 25px;
+            background: #333;
+            color: white;
+            border-radius: 10px;
+            opacity: 0;
+            transform: translateX(100px);
+            transition: all 0.3s;
+            z-index: 1000;
+        }
+
+        .toast.show {
+            opacity: 1;
+            transform: translateX(0);
+        }
+
+        /* 管理区域 */
+        .admin-section {
+            margin-top: 20px;
+            padding-top: 20px;
+            border-top: 1px solid #eee;
+        }
+
+        .admin-btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 10px;
+            background: #ff6b6b;
+            color: white;
+            cursor: pointer;
+            font-size: 0.9em;
+            transition: all 0.3s;
+        }
+
+        .admin-btn:hover {
+            background: #ff5252;
+            transform: translateY(-1px);
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🗳️ 在线投票系统</h1>
+            <p>扫码参与投票，实时查看结果</p>
+        </div>
+
+        <div class="tabs">
+            <button class="tab-btn active" onclick="switchTab('vote')">📝 参与投票</button>
+            <button class="tab-btn" onclick="switchTab('qrcode')">📱 投票二维码</button>
+            <button class="tab-btn" onclick="switchTab('result')">📊 投票结果</button>
+        </div>
+
+        <!-- 投票页面 -->
+        <div class="card active" id="vote-card">
+            <div id="vote-form">
+                <h2 style="color:#333; text-align:center; margin-bottom:10px;">请选择您支持的选项</h2>
+                <p style="color:#666; text-align:center; margin-bottom:20px;">每人限投一票，提交后不可更改</p>
+
+                <div class="vote-options">
+                    <div class="vote-option" onclick="selectOption(0)">
+                        <div class="option-num">1</div>
+                        <input type="radio" name="vote" value="0" id="opt0" style="display:none;">
+                        <label for="opt0">选项 1</label>
+                    </div>
+                    <div class="vote-option" onclick="selectOption(1)">
+                        <div class="option-num">2</div>
+                        <input type="radio" name="vote" value="1" id="opt1" style="display:none;">
+                        <label for="opt1">选项 2</label>
+                    </div>
+                    <div class="vote-option" onclick="selectOption(2)">
+                        <div class="option-num">3</div>
+                        <input type="radio" name="vote" value="2" id="opt2" style="display:none;">
+                        <label for="opt2">选项 3</label>
+                    </div>
+                </div>
+
+                <button class="submit-btn" id="submitBtn" onclick="submitVote()" disabled>
+                    确认提交投票
+                </button>
+            </div>
+
+            <div class="success-message" id="successMsg">
+                <div class="icon">✅</div>
+                <h2>投票成功！</h2>
+                <p>感谢您的参与</p>
+                <button class="submit-btn" style="max-width:200px; margin-top:20px;" onclick="switchTab('result')">
+                    查看结果
+                </button>
+            </div>
+        </div>
+
+        <!-- 二维码页面 -->
+        <div class="card" id="qrcode-card">
+            <div class="qrcode-section">
+                <h2>📱 扫码投票</h2>
+                <p>使用手机扫描下方二维码即可参与投票</p>
+                <div id="qrcode"></div>
+                <div class="vote-url" id="voteUrl"></div>
+                <p style="color:#999; font-size:0.9em; margin-top:10px;">
+                    提示：可将此二维码保存或打印，方便他人扫码投票
+                </p>
+            </div>
+        </div>
+
+        <!-- 结果页面 -->
+        <div class="card" id="result-card">
+            <h2 style="color:#333; text-align:center; margin-bottom:20px;">📊 实时投票结果</h2>
+            <div class="chart-container">
+                <canvas id="pieChart"></canvas>
+            </div>
+            <div class="total-votes">
+                总投票数：<span id="totalVotes">0</span> 票
+            </div>
+            <div class="results-list" id="resultsList"></div>
+
+            <div class="admin-section" style="text-align:center;">
+                <button class="admin-btn" onclick="resetVotes()">🔄 重置所有投票</button>
+                <p style="color:#999; font-size:0.8em; margin-top:10px;">
+                    注意：重置操作不可恢复
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast 提示 -->
+    <div class="toast" id="toast"></div>
+
+    <script>
+        // 投票数据
+        const options = ['选项 1', '选项 2', '选项 3'];
+        const colors = ['#667eea', '#764ba2', '#f093fb'];
+        const colorBg = ['rgba(102,126,234,0.8)', 'rgba(118,75,162,0.8)', 'rgba(240,147,251,0.8)'];
+
+        // 从 localStorage 加载投票数据
+        let votes = JSON.parse(localStorage.getItem('voteData')) || [0, 0, 0];
+        let hasVoted = localStorage.getItem('hasVoted') === 'true';
+
+        // 图表实例
+        let pieChart = null;
+
+        // 初始化
+        function init() {
+            generateQRCode();
+            updateResults();
+            checkVotedStatus();
+        }
+
+        // 生成二维码
+        function generateQRCode() {
+            // 获取当前页面的 URL 作为投票链接
+            const voteUrl = window.location.href.split('#')[0];
+            document.getElementById('voteUrl').textContent = voteUrl;
+
+            document.getElementById('qrcode').innerHTML = '';
+            new QRCode(document.getElementById('qrcode'), {
+                text: voteUrl,
+                width: 200,
+                height: 200,
+                colorDark: '#333333',
+                colorLight: '#ffffff',
+                correctLevel: QRCode.CorrectLevel.H
+            });
+        }
+
+        // 切换标签页
+        function switchTab(tabName) {
+            document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+            document.querySelectorAll('.card').forEach(card => card.classList.remove('active'));
+
+            document.getElementById(tabName + '-card').classList.add('active');
+            event.target.classList.add('active');
+
+            if (tabName === 'result') {
+                updateResults();
+            }
+        }
+
+        // 选择选项
+        function selectOption(index) {
+            if (hasVoted) {
+                showToast('您已经投过票了！');
+                return;
+            }
+
+            document.querySelectorAll('.vote-option').forEach(opt => opt.classList.remove('selected'));
+            document.querySelectorAll('.vote-option')[index].classList.add('selected');
+            document.getElementById('opt' + index).checked = true;
+            document.getElementById('submitBtn').disabled = false;
+        }
+
+        // 提交投票
+        function submitVote() {
+            const selected = document.querySelector('input[name="vote"]:checked');
+
+            if (!selected) {
+                showToast('请先选择一个选项！');
+                return;
+            }
+
+            const voteIndex = parseInt(selected.value);
+            votes[voteIndex]++;
+
+            // 保存到 localStorage
+            localStorage.setItem('voteData', JSON.stringify(votes));
+            localStorage.setItem('hasVoted', 'true');
+            hasVoted = true;
+
+            // 显示成功消息
+            document.getElementById('vote-form').style.display = 'none';
+            document.getElementById('successMsg').classList.add('show');
+
+            // 更新结果
+            updateResults();
+            showToast('投票成功！');
+        }
+
+        // 检查是否已投票
+        function checkVotedStatus() {
+            if (hasVoted) {
+                document.getElementById('vote-form').style.display = 'none';
+                document.getElementById('successMsg').classList.add('show');
+            }
+        }
+
+        // 更新结果展示
+        function updateResults() {
+            const total = votes.reduce((a, b) => a + b, 0);
+            document.getElementById('totalVotes').textContent = total;
+
+            // 更新结果列表
+            const resultsList = document.getElementById('resultsList');
+            resultsList.innerHTML = '';
+
+            options.forEach((option, index) => {
+                const percentage = total > 0 ? (votes[index] / total * 100).toFixed(1) : 0;
+                const item = document.createElement('div');
+                item.className = 'result-item';
+                item.innerHTML = `
+                    <div class="result-label">${option}</div>
+                    <div class="result-bar-wrap">
+                        <div class="result-bar" style="width: ${percentage}%; background: ${colors[index]};"></div>
+                    </div>
+                    <div class="result-count">${votes[index]} 票 (${percentage}%)</div>
+                `;
+                resultsList.appendChild(item);
+            });
+
+            // 更新饼状图
+            updatePieChart();
+        }
+
+        // 更新饼状图
+        function updatePieChart() {
+            const ctx = document.getElementById('pieChart').getContext('2d');
+
+            if (pieChart) {
+                pieChart.destroy();
+            }
+
+            const total = votes.reduce((a, b) => a + b, 0);
+
+            pieChart = new Chart(ctx, {
+                type: 'pie',
+                data: {
+                    labels: options,
+                    datasets: [{
+                        data: votes,
+                        backgroundColor: colors,
+                        borderColor: '#ffffff',
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: {
+                                font: {
+                                    size: 14
+                                },
+                                padding: 20
+                            }
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    const total = context.dataset.data.reduce((a, b) => a + b, 0);
+                                    const percentage = total > 0 ? (context.parsed / total * 100).toFixed(1) : 0;
+                                    return `${context.label}: ${context.parsed} 票 (${percentage}%)`;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // 重置投票
+        function resetVotes() {
+            if (confirm('确定要重置所有投票数据吗？此操作不可恢复！')) {
+                votes = [0, 0, 0];
+                localStorage.setItem('voteData', JSON.stringify(votes));
+                localStorage.removeItem('hasVoted');
+                hasVoted = false;
+
+                // 恢复投票界面
+                document.getElementById('successMsg').classList.remove('show');
+                document.getElementById('vote-form').style.display = 'block';
+                document.querySelectorAll('.vote-option').forEach(opt => opt.classList.remove('selected'));
+                document.querySelectorAll('input[name="vote"]').forEach(input => input.checked = false);
+                document.getElementById('submitBtn').disabled = true;
+
+                updateResults();
+                showToast('投票数据已重置');
+            }
+        }
+
+        // Toast 提示
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.classList.add('show');
+            setTimeout(() => {
+                toast.classList.remove('show');
+            }, 3000);
+        }
+
+        // 页面加载时初始化
+        window.onload = init;
+    </script>
+</body>
+</html>
